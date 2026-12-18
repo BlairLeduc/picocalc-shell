@@ -312,6 +312,7 @@ const shell_builtin_t flavour_builtins[] = {
     { "SHIFT",     dos_shift,     "SHIFT", "Change the position of parameters" },
     { "TIME",      dos_time,      "TIME [/T | time]", "Displays or sets the time" },
     { "TYPE",      dos_type,      "TYPE file", "Displays the contents of a text file" },
+    { "UF2INFO",   cmd_uf2info,   "UF2INFO program...", "Displays what a program's file says" },
     { "USBDISK",   cmd_usbdisk,   "USBDISK", "Exposes the SD Card to a computer" },
     { "VER",       dos_ver,       "VER", "Displays the shell's version" },
     { "VOL",       dos_vol,       "VOL", "Displays information about the SD Card" },
@@ -450,6 +451,10 @@ void flavour_prompt(shell_t *sh, char *buf, size_t size) {
         memcpy(buf + n, piece, len + 1);
         n += len;
     }
+}
+
+void flavour_show(char *out, size_t size, const char *path) {
+    dos_show(out, size, path);
 }
 
 bool flavour_resolve(char out[SHELL_PATH_MAX + 1], const char *cwd, const char *arg) {

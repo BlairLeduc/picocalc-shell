@@ -1595,14 +1595,32 @@ shell, with none, says `not on this machine`:
 
 | v1 | Later, if wanted |
 |---|---|
-| `ls [-l -a]` `cd` `pwd` `cat` `more` | `less` `find` `du` |
-| `cp [-r]` `mv` `rm [-r]` `mkdir [-p]` `rmdir` `touch` | `chmod` (FAT read-only bit) |
-| `echo` `head` `tail` `wc` `grep` | `sort` `uniq` `diff` `hexdump` |
+| `ls [-l -a]` `cd` `pwd` `cat` `more` | `less` `find` `du` (built) |
+| `cp [-r]` `mv` `rm [-r]` `mkdir [-p]` `rmdir` `touch` | `chmod` (decided against, §4.4) |
+| `echo` `head` `tail` `wc` `grep` | `sort` `uniq` `hexdump` (built) `diff` |
 | `df` | `fsck`-lite (check only) |
 | `vi` `view` | |
-| `man` `history` `clear` `set` `export` `phosphor` | `alias` `date` |
+| `man` `history` `clear` `set` `export` `phosphor` | `date` (built) `alias` (decided against, §4.4) |
 | `battery` `backlight` `poweroff` (southbridge; HW §6) | |
-| `info` (shell version, board, chip, flash, loader version, card, battery) `reboot` `bootsel` `menu` `usbdisk` | `which` `uf2info` (name, version, size from binary info) |
+| `info` (shell version, board, chip, flash, loader version, card, battery) `reboot` `bootsel` `menu` `usbdisk` | `which` `uf2info` (built) |
+
+*As built 2026-12-18.* `du` and `hexdump` are the UNIX flavour's only
+(`#if !SHELL_DOS`); both flavours have `uf2info` (*the owner, 2026-12-18*),
+the DOS flavour showing `C:\` paths and its own words for errors:
+
+- **`du [-s | -a] [-h] [path...]`** (`files.c`) counts whole clusters, as
+  `df` does, and hidden files, unlike `find`; it leaves out the directories'
+  own clusters, which FatFs does not give. KB by default, so `du | sort -n`
+  works. Each directory follows what is in it, from `files_walk`.
+- **`hexdump [-s N] [-n N] [file]`** (`text.c`) shows eight bytes to a row,
+  39 columns, as 16 would take two rows. The offset is six digits; past
+  16 MB it is seven or more, and the row wraps.
+- **`uf2info program...`** (`run.c`) runs `uf2_check`, which only reads
+  flash, then finds the binary info's name, version, description and build
+  date through `uf2_read`: the program's bytes by address, a block at a time
+  from the file, since a program need not fit in RAM. `bininfo.c` reads
+  through a callback for it, and still takes an image in memory for stage3.
+  It works with no loader, as over SWD.
 
 *(Changed 2026-10-15:)* the UNIX flavour's `help` is called `man`, as
 on UNIX; the DOS flavour keeps `HELP`. `displaytest`, the starter's
@@ -2297,6 +2315,14 @@ the DS3231 in both, with `COUNTRY=` and `CONFIG.SYS` in the DOS flavour;
 the W build adds `ntp` (2.5 KB). About 56 KB is left in the UNIX
 flavour, 54 KB in its W build. NTP itself is in `ntp.uf2`, 386,376 B
 (2026-10-24, after it stopped linking `loader.c`).
+
+**Measured 2026-12-18** (the same tools, release builds, `__end__`, against
+v1.3.1 built the same day): `du`, `hexdump` and `uf2info` take 6,472 B in the
+UNIX flavour, 477,096 B from 470,624 B, and 479,360 B in its W build. The DOS
+flavour was 920 B more without any of them, 442,080 B, for the changes to
+`bininfo.c` and `uf2.c`, and with `UF2INFO` 2,364 B more, 443,524 B, and
+446,052 B in its W build. About 46 KB is left in the UNIX flavour, 44 KB in
+its W build.
 
 **The stack** (*corrected at M3*). Core 0's stack starts at the top of
 scratch Y and may run down to `__StackLimit` at the bottom of scratch X:

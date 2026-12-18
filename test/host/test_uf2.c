@@ -468,6 +468,37 @@ static int test_card_loss(void) {
     return 0;
 }
 
+/* uf2_read: every page of a program by its address, backwards, with a gap
+ * and E10 blocks; across pages; and outside it. */
+static int test_read(void) {
+    static uf2_image_t im;
+    uf2_info_t info;
+    for (int gap = -1; gap < 40; gap += 7) {
+        for (int e10 = 0; e10 < 3; e10++) {
+            make(FLASH_BASE, 40, gap, 5, e10, FAM_ARM_S);
+            CHECK(check_ubuf(&info) == UF2_FLASH, "gap %d, e10 %d", gap, e10);
+            CHECK(f_open(&f, "/t.uf2", FA_READ) == FR_OK, "open");
+            im = (uf2_image_t){ .f = &f, .info = &info };
+            for (uint32_t p = 40; p-- > 0;) {
+                uint8_t got[UF2_PAGE];
+                uint32_t a = FLASH_BASE + p * UF2_PAGE;
+                bool ok = uf2_read(&im, a, got, sizeof got);
+                CHECK(ok == ((int)p != gap) && (!ok || memcmp(got, page_for(FLASH_BASE, a, 5), sizeof got) == 0),
+                      "gap %d, e10 %d: page %u", gap, e10, p);
+            }
+            uint8_t two[4];
+            CHECK(uf2_read(&im, FLASH_BASE + 9 * UF2_PAGE + 254, two, 4) &&
+                      two[1] == page_for(FLASH_BASE, FLASH_BASE + 9 * UF2_PAGE, 5)[255] &&
+                      two[2] == page_for(FLASH_BASE, FLASH_BASE + 10 * UF2_PAGE, 5)[0],
+                  "across pages");
+            CHECK(!uf2_read(&im, FLASH_BASE - 1, two, 1) && !uf2_read(&im, FLASH_BASE + 40 * UF2_PAGE - 2, two, 4),
+                  "outside");
+            f_close(&f);
+        }
+    }
+    return 0;
+}
+
 /* ---- binary info, and the real UF2s ---------------------------------- */
 
 static uint8_t file_buf[4u << 20];
@@ -614,6 +645,37 @@ static int test_real(void) {
               "%s again: differ %u", emus[i], info.differ);
     }
     return 0;
+}
+
+/* Four bytes of the program in ubuf, at `addr`. */
+static void poke(uint32_t addr, uint32_t v) {
+    for (size_t k = 0; k < ulen / UF2_BLOCK; k++)
+        if (get32(field(k, 3)) == (addr & ~255u)) put32(field(k, 8) + (addr & 255u), v);
+}
+
+static void poke_text(uint32_t addr, const char *s) {
+    char buf[64] = "";
+    strcpy(buf, s);
+    for (size_t i = 0; i <= strlen(s) / 4; i++) poke(addr + (uint32_t)i * 4u, get32((uint8_t *)buf + i * 4));
+}
+
+/* Give the program in ubuf binary info: a name and a version. */
+static void name_program(uint32_t base, const char *name, const char *version) {
+    poke(base + 0x110, 0x7188ebf2u);
+    poke(base + 0x114, base + 0x800);
+    poke(base + 0x118, base + 0x808);
+    poke(base + 0x11c, base + 0x840);
+    poke(base + 0x120, 0xe71aa390u);
+    poke(base + 0x800, base + 0x900);
+    poke(base + 0x804, base + 0x90c);
+    poke(base + 0x840, 0);
+    for (unsigned i = 0; i < 2; i++) {
+        poke(base + 0x900 + i * 12, 6u | (uint32_t)'R' << 16 | (uint32_t)'P' << 24);
+        poke(base + 0x904 + i * 12, i ? BININFO_ID_PROGRAM_VERSION : BININFO_ID_PROGRAM_NAME);
+        poke(base + 0x908 + i * 12, base + 0xa00 + i * 0x40);
+    }
+    poke_text(base + 0xa00, name);
+    poke_text(base + 0xa40, version);
 }
 
 /* ---- the shell ------------------------------------------------------- */
@@ -795,6 +857,52 @@ static int test_shell(void) {
     CHECK(run("menu") == 0 && boots == 1 && strcmp(boot_ram, "/BOOT2350.ORG") == 0,
           "menu: '%s'", boot_ram);
 
+    /* uf2info: by a command's name, or a path; flash is only read. */
+    {
+        make(FLASH_BASE, 50, -1, 11, 1, FAM_ARM_S);
+        name_program(FLASH_BASE, "chess", "v2.1");
+        CHECK(put("/pico2-apps/chess.uf2", ubuf, ulen), "chess");
+        static const char want[] = "file      /pico2-apps/chess.uf2\nname      chess\nversion   v2.1\n"
+                                   "runs from flash\nsize      13 KB\narguments no\n";
+        flash_count_reset();
+        CHECK(run("uf2info chess") == 0 && strcmp(con, want) == 0, "'%s'", con);
+        CHECK(run("uf2info /pico2-apps/chess.uf2") == 0 && strcmp(con, want) == 0, "by path: '%s'", con);
+        CHECK(flash_ops == 0 && boots == 0, "only reads");
+        make(UF2_SRAM_BASE, 16, -1, 4, 0, FAM_ARM_S);
+        poke(UF2_SRAM_BASE + 0x200, UF2_ARGS_MAGIC0);
+        poke(UF2_SRAM_BASE + 0x204, UF2_ARGS_MAGIC1);
+        poke_text(UF2_SRAM_BASE + 0x208, "ram");
+        CHECK(put("/ram.uf2", ubuf, ulen), "ram");
+        CHECK(run("cd /") == 0 && run("uf2info ram.uf2 nosuch chess") == 1 &&
+                  strstr(con, "file      /ram.uf2\nruns from RAM\nsize      4 KB\narguments yes\n\n"
+                              "uf2info: nosuch: no such file or directory\n\nfile ") == con,
+              "no binary info, and several: '%s'", con);
+        CHECK(put("/text.uf2", "hello", 5) && run("uf2info text.uf2") == 1 &&
+                  strcmp(con, "uf2info: text.uf2: not a UF2 program\n") == 0,
+              "'%s'", con);
+        ulen -= UF2_BLOCK;
+        CHECK(put("/cut.uf2", ubuf, ulen) && run("uf2info cut.uf2") == 1 && strstr(con, "damaged UF2"), "'%s'", con);
+        CHECK(run("uf2info") == 1 && strstr(con, "usage: uf2info"), "'%s'", con);
+        interrupt_after = 1;
+        CHECK(run("uf2info chess") != 0 && !strstr(con, "size"), "stopped: '%s'", con);
+        interrupt_after = -1;
+        /* The same with no loader, as over SWD. */
+        shell_set_loader(&sh, NULL);
+        CHECK(run("uf2info chess") == 0 && strcmp(con, want) == 0, "no loader: '%s'", con);
+        shell_set_loader(&sh, &loader);
+        /* The real ones, left on the card by test_real. */
+        static const char *const emus[] = { "pico-oric", "pico-atom", "pico-ace" };
+        for (size_t i = 0; i < 3; i++) {
+            char line[64], name[64];
+            snprintf(line, sizeof line, "/%s.uf2", emus[i]);
+            if (f_stat(line, &fno) != FR_OK) continue;
+            snprintf(line, sizeof line, "uf2info /%s.uf2", emus[i]);
+            snprintf(name, sizeof name, "\nname      %s\n", emus[i]);
+            CHECK(run(line) == 0 && strstr(con, name) && strstr(con, "\nbuilt     "), "%s: '%s'", line, con);
+            printf("%s", con);
+        }
+    }
+
     /* No loader, or one the shell cannot use. */
     loader.problem = "UF2 Loader 2.2 is unknown";
     CHECK(run("prog") == 1 && boots == 0 &&
@@ -820,7 +928,8 @@ int main(void) {
     if (test_bininfo()) return 1;
     CHECK(host_disk_create(NULL, 32u << 20, false), "image");
     files_mount();
-    if (test_rules() || test_flashing() || test_power_loss() || test_card_loss() || test_real())
+    if (test_rules() || test_flashing() || test_power_loss() || test_card_loss() || test_read() ||
+        test_real())
         return 1;
 
     const out_t out = { sink, NULL, false };

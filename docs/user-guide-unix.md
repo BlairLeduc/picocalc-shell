@@ -372,7 +372,12 @@ characters wraps to the next row.
 | `rmdir dir...` | removes empty directories |
 | `touch file...` | makes empty files. A file that exists gets the time now, if the clock is set; otherwise it is left alone |
 | `df` | the card's format, size, space used and space free |
+| `du [-s \| -a] [-h] [path...]` | the space each directory takes on the card, in KB, with everything in it. `-s` shows only the total, `-a` each file too, `-h` sizes as `df` gives them. The largest last: `du \| sort -n` |
 | `find [path] [-name pattern] [-type f\|d]` | lists what is in a directory and below it, leaving out hidden files. Quote the pattern: `find /home -name '*.txt'` |
+
+`du` counts hidden files, and whole clusters, which is what a file takes
+from the free space, so a small file shows as more than `ls -l` gives.
+It leaves out the little the directories take themselves.
 
 Names on the card are case-insensitive but keep their case: `cat
 TODO.TXT` reads `todo.txt`, and `ls` shows it as `todo.txt`.
@@ -393,6 +398,7 @@ date, 1 January 2026.
 | `wc [-l] [-w] [-c] [file...]` | counts lines, words and bytes |
 | `sort [-r] [-n] [-u] [file...]` | sorts lines: `-r` reversed, `-n` by number, `-u` without repeats. Up to 64 KB in all, with 2 bytes more for each line; more is refused |
 | `uniq [-c] [-d] [file]` | drops a line the same as the one before: `-c` counts them, `-d` shows only the repeated ones |
+| `hexdump [-s N] [-n N] [file]` | shows bytes in hex and as text: `-s` skips the first N, `-n` stops after N |
 | `tee [-a] [file]` | copies its input to its output and to one file; `-a` adds to the end of it |
 
 Each of these reads the files named, or its input from `<` or a pipe.
@@ -411,6 +417,17 @@ When its output goes to a file or a pipe, `more` just copies.
 each one starts with `==> name <==`. `tail` keeps the last 4 KB of what
 it reads. If the lines you ask for are longer than that, it shows the
 whole lines that fit and says so.
+
+**hexdump** shows eight bytes to a row, after their place in the file in
+hex. Rows the same as the one before are a single `*`, and the last line
+is where it stopped. N may be in hex, as `0x200`. For a long file,
+`hexdump rom.bin | more`.
+
+```
+/>hexdump -n 8 /pico2-apps/ntp.uf2
+000000 55 46 32 0a 57 51 5d 9e UF2.WQ].
+000008
+```
 
 **grep** uses vi's patterns, which always ignore case:
 
@@ -619,6 +636,7 @@ it moves to `/`.
 | `test expression`, `[ expression ]` | checks something, for `&&` and `\|\|`: `-f` a file, `-d` a directory, `-e` either, `-s` a file with something in it, `-n` and `-z` text or none, `=` and `!=` text, `-eq`, `-ne`, `-lt`, `-le`, `-gt` and `-ge` numbers, `!` the opposite. Status 0 yes, 1 no, 2 a mistake |
 | `true`, `false` | do nothing, with status 0 and 1 |
 | `which name...` | where a command is found: a builtin, or a program or script's path |
+| `uf2info program...` | what a program's file says of it (section 5) |
 | `select NAME in WORD...; do LIST; done` | shows the words as a numbered menu, and runs LIST with `NAME` set to the one chosen |
 | `break [N]` | leaves a `select`, or N of them |
 | `history` | lists the lines typed before |
@@ -687,6 +705,25 @@ pico-atom: takes no arguments
 
 The arguments last for that one start. Switching off and on starts the
 program with none, and so does starting it from the loader's menu.
+
+### What a program is
+
+`uf2info` shows what a program's file says of it, without running it or
+writing flash. Give it a name, as to run it, or a path:
+
+```
+/>uf2info pico-oric
+file      /pico2-apps/pico-oric.uf2
+name      pico-oric
+built     Oct 28 2026
+runs from flash
+size      178 KB
+arguments no
+```
+
+`version` and `about` are shown too if the program gives them; a program
+need not give any of `name`, `version`, `about` and `built`. `arguments` says whether it takes them.
+The size is what it takes in flash or RAM: its file is about twice that.
 
 ### Limits
 

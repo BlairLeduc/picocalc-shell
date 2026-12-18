@@ -1,4 +1,5 @@
-/* text.c — `more`, `grep`, `head`, `tail` and `wc` (text.h). */
+/* text.c — `more`, `grep`, `head`, `tail`, `wc`, `uniq`, `hexdump` and
+ * `sort` (text.h). */
 
 #include "text.h"
 
@@ -462,7 +463,7 @@ int cmd_wc(shell_t *sh, int argc, char **argv) {
     return status;
 }
 
-#if !SHELL_DOS   /* uniq and sort are the UNIX flavour's */
+#if !SHELL_DOS   /* uniq, hexdump and sort are the UNIX flavour's */
 
 /* ---- uniq ------------------------------------------------------------- */
 
@@ -506,6 +507,128 @@ int cmd_uniq(shell_t *sh, int argc, char **argv) {
         return 1;
     }
     return 0;
+}
+
+/* ---- hexdump ---------------------------------------------------------- */
+
+/* Bytes in a row: six digits of offset, these in hex and as text are 39
+ * columns, one short of wrapping. */
+#define HEX_ROW 8u
+
+/* A number, decimal or 0x and hex, that fits an offset in a FAT file. */
+static bool offset(const char *s, uint32_t *n) {
+    bool hex = s[0] == '0' && (s[1] == 'x' || s[1] == 'X');
+    if (hex) s += 2;
+    if (!*s) return false;
+    uint64_t v = 0;
+    for (; *s; s++) {
+        unsigned d;
+        if (*s >= '0' && *s <= '9') d = (unsigned)(*s - '0');
+        else if (hex && (*s | 0x20) >= 'a' && (*s | 0x20) <= 'f') d = (unsigned)((*s | 0x20) - 'a') + 10u;
+        else return false;
+        v = v * (hex ? 16u : 10u) + d;
+        if (v > UINT32_MAX) return false;
+    }
+    *n = (uint32_t)v;
+    return true;
+}
+
+static void hex_row(shell_t *sh, uint32_t at, const uint8_t *p, unsigned n) {
+    static const char digits[] = "0123456789abcdef";
+    char row[HEX_ROW * 4u + 1u];
+    memset(row, ' ', sizeof row);
+    for (unsigned i = 0; i < n; i++) {
+        row[i * 3u] = digits[p[i] >> 4];
+        row[i * 3u + 1u] = digits[p[i] & 15u];
+        row[HEX_ROW * 3u + i] = p[i] >= 0x20 && p[i] < 0x7F ? (char)p[i] : '.';
+    }
+    row[HEX_ROW * 3u + n] = '\n';
+    out_printf(&sh->out, "%06lx ", (unsigned long)at);
+    out_write(&sh->out, row, HEX_ROW * 3u + n + 1u);
+}
+
+/* Up to `n` bytes of `in`, more than one read of a pipe may give. */
+static FRESULT hex_read(const input_t *in, uint8_t *buf, UINT n, UINT *got) {
+    *got = 0;
+    while (*got < n) {
+        UINT k;
+        FRESULT r = input_read(in, buf + *got, n - *got, &k);
+        if (r != FR_OK) return r;
+        if (k == 0) break;
+        *got += k;
+    }
+    return FR_OK;
+}
+
+static int hex_in(shell_t *sh, const input_t *in, uint32_t skip, uint32_t left) {
+    uint8_t last[HEX_ROW];
+    bool any = false, same = false;
+    uint32_t at = 0;
+    UINT n;
+    FRESULT r = FR_OK;
+    if (in->file) {
+        r = f_lseek(in->file, skip);
+        at = (uint32_t)f_tell(in->file);   /* the end, if that comes first */
+    } else {
+        while (at < skip && !shell_interrupted(sh)) {
+            r = hex_read(in, s_buf, skip - at < sizeof s_buf ? (UINT)(skip - at) : sizeof s_buf, &n);
+            if (r != FR_OK || n == 0) break;
+            at += n;
+        }
+    }
+    while (r == FR_OK && left > 0 && !shell_interrupted(sh)) {
+        r = hex_read(in, s_buf, left < sizeof s_buf ? (UINT)left : sizeof s_buf, &n);
+        if (r != FR_OK || n == 0) break;
+        left -= n;
+        for (UINT i = 0; i < n && !shell_interrupted(sh); i += HEX_ROW) {
+            unsigned k = n - i < HEX_ROW ? n - i : HEX_ROW;
+            /* Rows the same as the one before are one "*". */
+            if (any && k == HEX_ROW && memcmp(last, s_buf + i, HEX_ROW) == 0) {
+                if (!same) out_puts(&sh->out, "*\n");
+                same = true;
+            } else {
+                hex_row(sh, at, s_buf + i, k);
+                same = false;
+            }
+            if (k == HEX_ROW) memcpy(last, s_buf + i, HEX_ROW);
+            any = true;
+            at += k;
+        }
+    }
+    if (r != FR_OK) {
+        shell_error(sh, "hexdump: %s\n", files_why(r));
+        return 1;
+    }
+    if (sh->stop) return 1;
+    if (any) out_printf(&sh->out, "%06lx\n", (unsigned long)at);
+    return 0;
+}
+
+int cmd_hexdump(shell_t *sh, int argc, char **argv) {
+    static const char use[] = "hexdump [-s N] [-n N] [file]";
+    uint32_t skip = 0, left = UINT32_MAX;
+    int i = 1;
+    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i += 2) {
+        if (strcmp(argv[i], "--") == 0) {
+            i++;
+            break;
+        }
+        uint32_t *n = strcmp(argv[i], "-s") == 0 ? &skip : strcmp(argv[i], "-n") == 0 ? &left : NULL;
+        if (!n || i + 1 == argc || !offset(argv[i + 1], n)) {
+            shell_error(sh, "usage: %s\n", use);
+            return 1;
+        }
+    }
+    bool file = argc > i;
+    if (argc - i > 1 || (!file && !input_any(&sh->in))) {
+        shell_error(sh, "usage: %s (or < file, or ... | hexdump)\n", use);
+        return 1;
+    }
+    if (!file) return hex_in(sh, &sh->in, skip, left);
+    if (files_open_read(sh, "hexdump", argv[i], &s_file) != FR_OK) return 1;
+    int status = hex_in(sh, &(input_t){ &s_file, NULL }, skip, left);
+    f_close(&s_file);
+    return status;
 }
 
 /* ---- sort ------------------------------------------------------------- */

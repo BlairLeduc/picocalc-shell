@@ -195,7 +195,10 @@ uf2_result_t uf2_check(FIL *f, const uf2_flash_t *flash, uf2_info_t *info,
     uint32_t cur = 0;
     uf2_result_t r;
     while ((r = scan_next(&sc, &info->fr)) == UF2_FLASH || r == UF2_RAM) {
-        if (info->blocks++ == 0) info->lo = sc.addr;
+        if (info->blocks++ == 0) {
+            info->lo = sc.addr;
+            info->first = (uint32_t)f_tell(f) - UF2_BLOCK;
+        }
         info->hi = sc.addr + UF2_PAGE;
         find_args(sc.data, info->args_name);
         if (r == UF2_RAM) continue;
@@ -308,4 +311,47 @@ uf2_result_t uf2_write(FIL *f, const uf2_flash_t *flash, uf2_info_t *info,
         }
     }
     return UF2_WRITE_FAILED;
+}
+
+/* The program's block holding `page`, into s_blk. Blocks ascend, so a
+ * gap only ever puts one nearer the start than its address says. */
+static bool find_block(FIL *f, const uf2_info_t *info, uint32_t page) {
+    uint32_t lo = 0, hi = (page - info->lo) / UF2_PAGE;
+    if (hi >= info->blocks) hi = info->blocks - 1u;
+    /* With no gaps the first try is the block. */
+    for (uint32_t i = hi; lo <= hi; i = lo + (hi - lo) / 2u) {
+        UINT n;
+        if (f_lseek(f, info->first + i * UF2_BLOCK) != FR_OK ||
+            f_read(f, s_blk, UF2_BLOCK, &n) != FR_OK || n < UF2_BLOCK ||
+            word(0) != MAGIC_START0 || !our_family(word(2), word(7)))
+            return false;
+        if (word(3) == page) return true;
+        if (word(3) < page) {
+            lo = i + 1u;
+        } else {
+            if (i == 0) return false;
+            hi = i - 1u;
+        }
+    }
+    return false;
+}
+
+bool uf2_read(uf2_image_t *im, uint32_t addr, void *buf, uint32_t n) {
+    uint8_t *out = buf;
+    while (n > 0) {
+        if (addr < im->info->lo || addr >= im->info->hi) return false;
+        uint32_t off = addr % UF2_PAGE, page = addr - off;
+        if (!im->held || im->page != page) {
+            if (!find_block(im->f, im->info, page)) return false;
+            memcpy(im->data, s_blk + 32, UF2_PAGE);
+            im->page = page;
+            im->held = true;
+        }
+        uint32_t k = UF2_PAGE - off < n ? UF2_PAGE - off : n;
+        memcpy(out, im->data + off, k);
+        out += k;
+        addr += k;
+        n -= k;
+    }
+    return true;
 }

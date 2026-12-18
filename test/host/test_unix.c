@@ -1,7 +1,7 @@
 /* test_unix.c — what UNIX users' habits expect of the UNIX flavour
  * (design.md §4.4): the error stream, scripts by name, the options of rm,
- * cp and mv, ~, cd -, $PWD, exit, and test, which, tee, find, uniq and
- * sort. The commands run on a FAT32 image, and what they leave is read
+ * cp and mv, ~, cd -, $PWD, exit, and test, which, tee, find, uniq, sort,
+ * du and hexdump. The commands run on a FAT32 image, and what they leave is read
  * back through FatFs. */
 
 #include <stdio.h>
@@ -295,6 +295,89 @@ int main(void) {
         f_close(&f);
     }
     CHECK(run("sort full.txt | wc -l") == 0 && !strstr(con, "more than"), "fits: '%.40s'", con);
+
+    /* ---- du ---- */
+    {
+        /* The image's cluster, from the file system itself. */
+        DWORD clust;
+        FATFS *fs;
+        CHECK(f_getfree("", &clust, &fs) == FR_OK, "getfree");
+        unsigned long cl = fs->csize * 512ul, kb = (cl + 1023) / 1024, two = (2 * cl + 1023) / 1024,
+                      three = (3 * cl + 1023) / 1024;
+        char big[8192], want[256];
+        memset(big, 'z', sizeof big);
+        big[cl + 1] = '\0';
+        CHECK(cl + 1 < sizeof big && f_mkdir("/home/u") == FR_OK && f_mkdir("/home/u/in") == FR_OK &&
+                  put("/home/u/one", "1") && put("/home/u/none", "") && put("/home/u/in/.two", big),
+              "du's files");
+        snprintf(want, sizeof want, "%7lu u/in\n%7lu u\n", two, three);
+        IS("du u", 0, want);
+        IS("du u/", 0, want);
+        snprintf(want, sizeof want, "%7lu u\n", three);
+        IS("du -s u", 0, want);
+        snprintf(want, sizeof want, "%7lu u/one\n%7lu /home/u/in\n", kb, two);
+        IS("du -s u/one /home/u/in", 0, want);
+        CHECK(run("du -a u") == 0 && strstr(con, " u/one\n") && strstr(con, "      0 u/none\n") &&
+                  strstr(con, " u/in/.two\n"),
+              "du -a: '%s'", con);
+        CHECK(run("cd u") == 0, "cd u");
+        snprintf(want, sizeof want, "%7lu ./in\n%7lu .\n", two, three);
+        IS("du", 0, want);
+        CHECK(run("cd /") == 0 && run("du -s") == 0 && strstr(con, " .\n"), "at /: '%s'", con);
+        CHECK(run("du /") == 0 && strstr(con, " /home/u/in\n") && strstr(con, " /\n"), "du /: '%s'", con);
+        CHECK(run("cd /home") == 0, "home");
+        CHECK(put("/home/h", "x") && run("du -h h") == 0 && strstr(con, "K h\n"), "du -h: '%s'", con);
+        IS("du nosuch", 1, "du: nosuch: no such file or directory\n");
+        CHECK(run("du nosuch h") == 1 && strstr(con, " h\n"), "goes on: '%s'", con);
+        CHECK(run("du -sa u") == 1 && strstr(con, "usage: du"), "'%s'", con);
+        CHECK(run("du -x") == 1 && strstr(con, "unknown option"), "'%s'", con);
+    }
+    /* A tree as deep as a walk goes, and one level more. */
+    {
+        char path[SHELL_PATH_MAX + 1] = "/home/t";
+        for (unsigned i = 0; i < SHELL_TREE_DEPTH; i++) {
+            CHECK(f_mkdir(path) == FR_OK, "%s", path);
+            if (i + 1 < SHELL_TREE_DEPTH) strcat(path, "/d");
+        }
+        CHECK(run("du -s t") == 0, "as deep as it goes: '%s'", con);
+        strcat(path, "/d");
+        CHECK(f_mkdir(path) == FR_OK && run("du -s t") == 1 && strstr(con, "too many levels") &&
+                  strstr(con, " t\n"),
+              "too deep: '%s'", con);
+    }
+
+    /* ---- hexdump ---- */
+    IS("hexdump a.txt", 0, "000000 61 0a                   a.\n000002\n");
+    CHECK(put("/home/hex", "0123456789ABCDEF~\x7f"), "hex");
+    IS("hexdump hex", 0,
+       "000000 30 31 32 33 34 35 36 37 01234567\n"
+       "000008 38 39 41 42 43 44 45 46 89ABCDEF\n"
+       "000010 7e 7f                   ~.\n"
+       "000012\n");
+    IS("cat hex | hexdump -s 0x10", 0, "000010 7e 7f                   ~.\n000012\n");
+    IS("hexdump -s 15 -n 2 hex", 0, "00000f 46 7e                   F~\n000011\n");
+    IS("hexdump -n 2 < hex", 0, "000000 30 31                   01\n000002\n");
+    IS("cat hex | hexdump -n 0", 0, "");
+    IS("hexdump -s 100 hex", 0, "");
+    IS("cat hex | hexdump -s 100", 0, "");
+    IS("hexdump < /dev/null", 0, "");
+    /* Rows repeated, across the 4 KB read, then a part of one. */
+    {
+        static char same[SHELL_COPY_BUF + 20];
+        memset(same, 'q', sizeof same - 1);
+        CHECK(put("/home/same", same), "same");
+        static const char want[] = "000000 71 71 71 71 71 71 71 71 qqqqqqqq\n*\n"
+                                   "001010 71 71 71                qqq\n001013\n";
+        IS("hexdump same", 0, want);
+        IS("cat same | hexdump", 0, want);
+    }
+    CHECK(run("hexdump") == 1 && strstr(con, "usage: hexdump"), "no input");
+    CHECK(run("hexdump a.txt hex") == 1 && strstr(con, "usage"), "one file");
+    CHECK(run("hexdump -s") == 1 && run("hexdump -s x hex") == 1 && run("hexdump -s 0x hex") == 1 &&
+              run("hexdump -n 4294967296 hex") == 1 && strstr(con, "usage"),
+          "numbers: '%s'", con);
+    IS("hexdump nosuch", 1, "hexdump: nosuch: no such file or directory\n");
+    IS("hexdump d", 1, "hexdump: d: is a directory\n");
 
     host_disk_close();
     TEST_DONE();

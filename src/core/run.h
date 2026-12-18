@@ -1,5 +1,5 @@
 /* run.h — programs: found by name, checked, flashed if they differ, and
- * started by a reboot through stage3; and `menu` (design.md §3.3, §4.3).
+ * started by a reboot through stage3; `menu`; and `uf2info` (design.md §3.3, §4.3).
  *
  * Portable. What stage3 is told, and how, is the port's (loader.c); the
  * core sees the app partition as a uf2_flash_t and a boot hook. */
@@ -51,5 +51,9 @@ int run_ram(shell_t *sh, const char *name, const char *path);
 int run_ram_program(shell_t *sh, const char *name);
 
 int cmd_menu(shell_t *sh, int argc, char **argv);
+
+/* `uf2info program...`: what a program's file says of
+ * it, found by a path or as a command is. Flash is only read. */
+int cmd_uf2info(shell_t *sh, int argc, char **argv);
 
 #endif /* SHELL_RUN_H */
