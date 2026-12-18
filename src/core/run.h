@@ -52,7 +52,7 @@ int run_ram_program(shell_t *sh, const char *name);
 
 int cmd_menu(shell_t *sh, int argc, char **argv);
 
-/* `uf2info program...`, the UNIX flavour's: what a program's file says of
+/* `uf2info program...`: what a program's file says of
  * it, found by a path or as a command is. Flash is only read. */
 int cmd_uf2info(shell_t *sh, int argc, char **argv);
 

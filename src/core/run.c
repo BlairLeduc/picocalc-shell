@@ -307,8 +307,6 @@ int cmd_menu(shell_t *sh, int argc, char **argv) {
     return run_ram(sh, "menu", SHELL_MENU_UF2);
 }
 
-#if !SHELL_DOS
-
 /* ---- uf2info ---------------------------------------------------------- */
 
 static bool image_read(void *ctx, uint32_t off, void *buf, uint32_t n) {
@@ -323,12 +321,23 @@ static void no_flash(void *ctx, uint32_t addr, void *buf, uint32_t n) {
     memset(buf, 0xFF, n);
 }
 
-/* `name`'s file into s_path: as typed, or where its program is found. */
+/* `name`'s file into s_path: as typed, or where its program is found.
+ * False, with the error printed, if there is none. */
 static bool uf2_path(shell_t *sh, const char *name) {
-    if (flavour_resolve(s_path, sh->cwd, name) && f_stat(s_path, &s_fno) == FR_OK &&
-        !(s_fno.fattrib & AM_DIR))
-        return true;
-    return run_which(sh, name) != NULL;
+    const char *slash = SHELL_DOS ? strchr(name, '/') : NULL;
+    if (slash) {
+        shell_error(sh, "Invalid switch - %s\n", slash);
+        return false;
+    }
+    const char *why = "name too long";
+    if (flavour_resolve(s_path, sh->cwd, name)) {
+        FRESULT r = files_stat(s_path, &s_fno);
+        if (r == FR_OK && !(s_fno.fattrib & AM_DIR)) return true;
+        why = r == FR_OK ? "is a directory" : files_why(r);
+    }
+    if (run_which(sh, name)) return true;
+    flavour_file_error(sh, "uf2info", name, why);
+    return false;
 }
 
 static int uf2info_one(shell_t *sh, const char *name) {
@@ -341,13 +350,11 @@ static int uf2info_one(shell_t *sh, const char *name) {
     };
     static uf2_image_t im;
     static char text[SHELL_PRINTF_MAX / 2u];
-    if (!uf2_path(sh, name)) {
-        shell_error(sh, "uf2info: %s: no such program or file\n", name);
-        return 1;
-    }
+    char shown[SHELL_PATH_MAX + 3];   /* DOS's has C: */
+    if (!uf2_path(sh, name)) return 1;
     FRESULT fr = f_open(&s_prog, s_path, FA_READ);
     if (fr != FR_OK) {
-        shell_error(sh, "uf2info: %s: %s\n", name, files_why(fr));
+        flavour_file_error(sh, "uf2info", name, files_why(fr));
         return 1;
     }
     const shell_loader_t *ld = sh->loader;
@@ -355,11 +362,12 @@ static int uf2info_one(shell_t *sh, const char *name) {
     uf2_result_t r = uf2_check(&s_prog, ld && ld->flash.read ? &ld->flash : &none, &info, stop, sh);
     if (r != UF2_FLASH && r != UF2_RAM) {
         f_close(&s_prog);
-        if (r != UF2_STOPPED)
-            shell_error(sh, "uf2info: %s: %s\n", name, refused(r) ? refused(r) : files_why(info.fr));
+        if (r == UF2_CARD) flavour_file_error(sh, "uf2info", name, files_why(info.fr));
+        else if (r != UF2_STOPPED) shell_error(sh, "%s%s: %s\n", SHELL_DOS ? "" : "uf2info: ", name, refused(r));
         return 1;
     }
-    out_printf(&sh->out, "file      %s\n", s_path);
+    flavour_show(shown, sizeof shown, s_path);
+    out_printf(&sh->out, "file      %s\n", shown);
     im = (uf2_image_t){ .f = &s_prog, .info = &info };
     for (size_t i = 0; i < sizeof strings / sizeof strings[0]; i++)
         if (bininfo_read(image_read, &im, info.hi - info.lo, info.lo, strings[i].id, text, sizeof text))
@@ -373,7 +381,7 @@ static int uf2info_one(shell_t *sh, const char *name) {
 
 int cmd_uf2info(shell_t *sh, int argc, char **argv) {
     if (argc < 2) {
-        shell_error(sh, "usage: uf2info program...\n");
+        shell_error(sh, SHELL_DOS ? "Required parameter missing\n" : "usage: uf2info program...\n");
         return 1;
     }
     int status = 0;
@@ -383,5 +391,3 @@ int cmd_uf2info(shell_t *sh, int argc, char **argv) {
     }
     return sh->stop ? 1 : status;
 }
-
-#endif /* !SHELL_DOS */

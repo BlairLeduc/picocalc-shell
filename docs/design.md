@@ -1604,7 +1604,9 @@ shell, with none, says `not on this machine`:
 | `battery` `backlight` `poweroff` (southbridge; HW §6) | |
 | `info` (shell version, board, chip, flash, loader version, card, battery) `reboot` `bootsel` `menu` `usbdisk` | `which` `uf2info` (built) |
 
-*As built 2026-12-18, the UNIX flavour only* (`#if !SHELL_DOS`):
+*As built 2026-12-18.* `du` and `hexdump` are the UNIX flavour's only
+(`#if !SHELL_DOS`); both flavours have `uf2info` (*the owner, 2026-12-18*),
+the DOS flavour showing `C:\` paths and its own words for errors:
 
 - **`du [-s | -a] [-h] [path...]`** (`files.c`) counts whole clusters, as
   `df` does, and hidden files, unlike `find`; it leaves out the directories'
@@ -2317,8 +2319,9 @@ flavour, 54 KB in its W build. NTP itself is in `ntp.uf2`, 386,376 B
 **Measured 2026-12-18** (the same tools, release builds, `__end__`, against
 v1.3.1 built the same day): `du`, `hexdump` and `uf2info` take 6,472 B in the
 UNIX flavour, 477,096 B from 470,624 B, and 479,360 B in its W build. The DOS
-flavour, which has none of them, is 920 B more, 442,080 B, for the changes to
-`bininfo.c` and `uf2.c`. About 46 KB is left in the UNIX flavour, 44 KB in
+flavour was 920 B more without any of them, 442,080 B, for the changes to
+`bininfo.c` and `uf2.c`, and with `UF2INFO` 2,364 B more, 443,524 B, and
+446,052 B in its W build. About 46 KB is left in the UNIX flavour, 44 KB in
 its W build.
 
 **The stack** (*corrected at M3*). Core 0's stack starts at the top of

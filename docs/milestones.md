@@ -18,14 +18,16 @@ Each entry gives:
 
 ## After M13 — `du`, `hexdump` and `uf2info` (2026-12-18, branch `unix-du-hexdump-uf2info`)
 
-Three commands from design.md §4.5's *later, if wanted*, in the UNIX flavour.
+Three commands from design.md §4.5's *later, if wanted*, in the UNIX flavour,
+and `UF2INFO` in the DOS flavour too.
 
 **Checked on the host:** 31 of 31 under CTest. `test_unix` covers `du`
 (clusters, hidden files, each option, `/`, a tree as deep as a walk goes and
 one level more) and `hexdump` (rows, repeats across a read, `-s` and `-n`, a
 pipe and a file). `test_uf2` reads every page of made-up programs by address,
 with gaps and E10 blocks, and runs `uf2info` by name and path, with no loader,
-on files it must refuse, and on the three emulators' real UF2s. `test_unix`,
+on files it must refuse, and on the three emulators' real UF2s;
+`test_args_dos` runs `UF2INFO` by name, path and `FOR`, with DOS's errors. `test_unix`,
 `test_uf2`, `test_files`, `test_args`, `test_text`, `test_ntp`, `test_shell`
 and `test_dos` also pass under the address and undefined-behaviour sanitizers.
 Memory is in design.md §7.
@@ -41,8 +43,12 @@ UNIX W release build run from SRAM over SWD, typed and read with
 - `info` still giving the loader as `2.5-shell`, through the changed
   `bininfo.c`.
 
-**Not checked:** the shell from the card through stage3, so a program run with
-the changed `uf2.c`; the PicoCalc's own keyboard; the DOS flavour on a board.
+The same day and board, the DOS W release build, also from SRAM: `UF2INFO` by a
+path and by a name on `PATH`, a name not there, a file that is not a UF2, and
+`HELP UF2INFO`.
+
+**Not checked:** either flavour from the card through stage3, so a program run
+with the changed `uf2.c`; the PicoCalc's own keyboard.
 
 ## After M13 — NTP asks again when a join fails (2026-12-18, branch `ntp-join-retry`)
 

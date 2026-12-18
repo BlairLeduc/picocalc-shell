@@ -927,6 +927,10 @@ void flavour_prompt(shell_t *sh, char *buf, size_t size) {
     snprintf(buf, size, "%s>", sh->cwd);
 }
 
+void flavour_show(char *out, size_t size, const char *path) {
+    snprintf(out, size, "%s", path);
+}
+
 bool flavour_resolve(char out[SHELL_PATH_MAX + 1], const char *cwd, const char *arg) {
     return path_resolve(out, cwd, arg);
 }

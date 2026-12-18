@@ -722,7 +722,7 @@ arguments no
 ```
 
 `version` and `about` are shown too if the program gives them; a program
-need not give any of the first four. `arguments` says whether it takes them.
+need not give any of `name`, `version`, `about` and `built`. `arguments` says whether it takes them.
 The size is what it takes in flash or RAM: its file is about twice that.
 
 ### Limits

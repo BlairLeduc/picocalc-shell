@@ -875,7 +875,7 @@ static int test_shell(void) {
         CHECK(put("/ram.uf2", ubuf, ulen), "ram");
         CHECK(run("cd /") == 0 && run("uf2info ram.uf2 nosuch chess") == 1 &&
                   strstr(con, "file      /ram.uf2\nruns from RAM\nsize      4 KB\narguments yes\n\n"
-                              "uf2info: nosuch: no such program or file\n\nfile ") == con,
+                              "uf2info: nosuch: no such file or directory\n\nfile ") == con,
               "no binary info, and several: '%s'", con);
         CHECK(put("/text.uf2", "hello", 5) && run("uf2info text.uf2") == 1 &&
                   strcmp(con, "uf2info: text.uf2: not a UF2 program\n") == 0,
