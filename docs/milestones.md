@@ -16,6 +16,41 @@ Each entry gives:
 - a **not checked** list, carried forward until something checks each item
   or a decision drops it.
 
+## After M13 — NTP asks again when a join fails (2026-12-18, branch `ntp-join-retry`)
+
+Issue #26: `ntp.uf2` gave up at once on `CYW43_LINK_FAIL`. It now asks
+again until its timeout, as it did for `CYW43_LINK_NONET` (HW §8.6). Also
+fixed: a timeout with a join still being tried said "the network gave no
+address"; it now says "the network was not joined".
+
+**Checked on the host:** 31 of 31 under CTest, none of which covers the
+join; the `pico2_w` development and release builds are clean.
+
+**Checked on the board:** Claude, on the Plus 2 W (`7458DC82A89AAC12`),
+the development `ntp.elf` run from SRAM over SWD: an ordinary join still
+works. Read over SWD afterwards, the clock's record said NTP had set it,
+and the AON timer agreed with the Mac's clock to the second. There is no
+log of the run: the UART was not wired to the build's pins.
+
+The same day, that board was found with `pico-os9` at offset 0 and no UF2
+Loader. Its whole flash was saved (`out/issue26-plus2w-flash-before-loader.bin`,
+read twice, identical) and M7's patched stage3 for 16 MB written over SWD
+and read back; a reset then started the card's shell. The loader's first
+8 KB replaces the start of `pico-os9`, which no longer runs from flash.
+
+**Checked by the owner,** the same board and day, the release `ntp.uf2` in
+`/bin`, run with `ntp -f` from the card's shell (`v1.2-2-gc074b1b-dirty`, a W
+development build) under that loader, each with the expected result:
+
+- an ordinary join set the clock and came back to the prompt;
+- switched off while connected, then on and `ntp -f` at once: the clock set;
+- a wrong network name in `ntp.cfg`: "the network was not joined", at the
+  timeout.
+
+**Not checked:** that the router refused the first join in the second of
+these, since `ntp.uf2` does not show a refusal; so the retry on
+`CYW43_LINK_FAIL` itself has not been seen to run here.
+
 ## M13 — Program arguments (branch `m13-args`, 2026-11-04, done 2026-11-05)
 
 **Done.** §3.5's *Done when* asked for a power cut between the write and the program. The

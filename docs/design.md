@@ -1,9 +1,10 @@
 # PicoCalc Shell — design
 
-Status: **Draft 13, 2026-10-22.** Feasibility study and first design. M0
+Status: **Draft 14, 2026-12-18.** Feasibility study and first design. M0
 (the skeleton), M1 (files), M2 (run), M3 (vi), M4 (comfort), M6 (USB
-speed), M8 (the rest of v1), M9 (the DOS flavour) and M11 (menus) are done
-([milestones.md](milestones.md)). There is no M5: *Exit to shell* in the
+speed), M7 (shell at power-on), M8 (the rest of v1), M9 (the DOS
+flavour), M11 (menus), M12 (date and time) and M13 (program arguments)
+are done ([milestones.md](milestones.md)); M10 is not built. There is no M5: *Exit to shell* in the
 emulators is done in their own projects (§3.4). The commands are explained
 for users in [user-guide-unix.md](user-guide-unix.md), and the DOS flavour's in
 [user-guide-dos.md](user-guide-dos.md).
@@ -817,7 +818,9 @@ each power-on that reaches the shell syncs once and corrects the chip.
   problem on the panel; the shell's `ntp` says only that there is one.
 - **`ntp.uf2`** joins with WPA2-AES (`CYW43_AUTH_WPA2_AES_PSK`), asking
   again whenever the radio reports no network, until the timeout, as the
-  SDK's own join does (HW §8.6), and
+  SDK's own join does (HW §8.6), or a failed join (*changed 2026-12-18,
+  issue #26:* it gave up at once, but a router that still holds a
+  connection cut off by a power-off can refuse the first), and
   writes its own SNTP request over lwIP's raw UDP API (no TCP, no
   sockets, `pico_cyw43_arch_lwip_poll`), sent again every 2 s until a
   reply or the timeout. A reply counts if it is a server's (mode 4),
