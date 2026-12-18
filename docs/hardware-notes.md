@@ -1602,6 +1602,13 @@ under UF2 Loader 2.5, logged over UART0 (`out/m12-step4-a.log`, `-b.log`):
   asks again on `NONET` until its timeout; a loop that takes `NONET` as
   final fails every time. With a name that is not in range, the same
   answer came after 1.4 s.
+- **The first join can also report `CYW43_LINK_FAIL` on a good network**,
+  after a power-off while connected, or between programs that each join.
+  Reported by a user (issue #26, 2026-11), who found that asking again
+  gets in; the cause is thought to be the router still holding the old
+  connection. Not reproduced here. While a join is being tried the status
+  is `CYW43_LINK_JOIN`; `CYW43_LINK_NOIP` is the one that means joined
+  with no address yet (`cyw43_tcpip_link_status()`, SDK 2.3.1).
 - Joining a WPA2 home network, DHCP, a DNS lookup of `pool.ntp.org` and
   one SNTP exchange: 7.6 s from `ntp.uf2`'s start to the clock set, with
   a half round trip of 23 ms. From Enter on `NTP /F` to the shell's

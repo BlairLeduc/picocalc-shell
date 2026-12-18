@@ -157,17 +157,19 @@ static ntp_result_t join(uint64_t deadline) {
             return NTP_SET;
         }
         if (link == CYW43_LINK_BADAUTH) return NTP_BAD_PASSWORD;
-        if (link == CYW43_LINK_FAIL) return NTP_NO_NETWORK;
-        /* A scan that missed the network: ask again, as the SDK's own
-         * cyw43_arch_wifi_connect_timeout_ms() does, until the timeout.
-         * The first answer on the Plus 2 W was this, in 1.4 s, with the
-         * network in range (2026-10-22). */
-        if (link == CYW43_LINK_NONET && cyw43_arch_wifi_connect_async(s_cfg.ssid, pw, auth))
+        /* Ask again until the timeout. NONET is a scan that missed the
+         * network: the first answer on the Plus 2 W, in 1.4 s, with the
+         * network in range (2026-10-22). FAIL is the router turning the
+         * join away, as it can for a moment while it still holds a
+         * connection that was cut off (issue #26). */
+        if ((link == CYW43_LINK_NONET || link == CYW43_LINK_FAIL) &&
+            cyw43_arch_wifi_connect_async(s_cfg.ssid, pw, auth))
             return NTP_NO_NETWORK;
         if (stopped()) return NTP_STOPPED;
     }
-    /* Joined, but DHCP gave no address in time. */
-    return link == CYW43_LINK_JOIN || link == CYW43_LINK_NOIP ? NTP_NO_ADDRESS : NTP_NO_NETWORK;
+    /* NOIP is joined, but DHCP gave no address in time; JOIN is a join
+     * still being tried. */
+    return link == CYW43_LINK_NOIP ? NTP_NO_ADDRESS : NTP_NO_NETWORK;
 }
 
 typedef struct {
