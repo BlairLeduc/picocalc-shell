@@ -67,6 +67,7 @@ typedef enum {
 typedef struct {
     uint32_t blocks;    /* the program's blocks */
     uint32_t lo, hi;    /* its first address, and the end of its last block */
+    uint32_t first;     /* where its first block is in the file */
     uint32_t sectors;   /* flash sectors it covers */
     uint32_t differ;    /* of those, the ones flash does not already hold */
     uint32_t to_write;  /* the sectors uf2_write will write: those, and the
@@ -91,5 +92,20 @@ uf2_result_t uf2_check(FIL *f, const uf2_flash_t *flash, uf2_info_t *info,
  * once begun. */
 uf2_result_t uf2_write(FIL *f, const uf2_flash_t *flash, uf2_info_t *info,
                        void (*tick)(void *ctx), void *ctx);
+
+/* A program's bytes by address, read from its file as they are asked for,
+ * after uf2_check read it whole: f and info set, held false. */
+typedef struct {
+    FIL              *f;
+    const uf2_info_t *info;
+    bool              held;   /* `data` is the page at `page` */
+    uint32_t          page;
+    uint8_t           data[UF2_PAGE];
+} uf2_image_t;
+
+/* `n` bytes at `addr`: false if they are not in the program, or cannot be
+ * read. For a file whose program blocks lie together, as the SDK writes
+ * them. */
+bool uf2_read(uf2_image_t *im, uint32_t addr, void *buf, uint32_t n);
 
 #endif /* SHELL_UF2_H */

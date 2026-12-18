@@ -1,4 +1,5 @@
-/* text.h — `more`, `grep`, `head`, `tail` and `wc` (design.md §4.5).
+/* text.h — `more`, `grep`, `head`, `tail` and `wc`, and the UNIX
+ * flavour's `uniq`, `sort` and `hexdump` (design.md §4.4, §4.5).
  *
  * Each reads the files named, or else its input (`<` or a pipe).
  *
@@ -25,7 +26,11 @@
  *
  * `wc [-l] [-w] [-c] [file...]` counts lines (line breaks), words and
  * bytes, all three if none is asked for, with a total for several
- * files. A single count of the input is printed alone, unpadded. */
+ * files. A single count of the input is printed alone, unpadded.
+ *
+ * `hexdump [-s N] [-n N] [file]` shows bytes, eight to a row, in
+ * hex and as text, after their offset. Rows the same as the one before
+ * are one "*"; the last line is the offset of the end. */
 #ifndef SHELL_TEXT_H
 #define SHELL_TEXT_H
 
@@ -38,5 +43,6 @@ int cmd_tail(shell_t *sh, int argc, char **argv);
 int cmd_wc(shell_t *sh, int argc, char **argv);
 int cmd_uniq(shell_t *sh, int argc, char **argv);
 int cmd_sort(shell_t *sh, int argc, char **argv);
+int cmd_hexdump(shell_t *sh, int argc, char **argv);
 
 #endif /* SHELL_TEXT_H */

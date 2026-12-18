@@ -11,8 +11,8 @@
 
 #include "bininfo.h"
 
-#include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 #define MARKER_START 0x7188ebf2u
 #define MARKER_END   0xe71aa390u
@@ -27,12 +27,17 @@
 #define STRING_MAX    256u
 
 typedef struct {
-    const uint8_t *img;
+    bininfo_read_fn read;
+    void *ctx;
     uint32_t len, addr, map;
 } image_t;
 
-static uint32_t rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+/* The word at `off` in the image: false if it cannot be read. */
+static bool rd32(const image_t *im, int64_t off, uint32_t *v) {
+    uint8_t p[4];
+    if (off < 0 || off + 4 > im->len || !im->read(im->ctx, (uint32_t)off, p, 4)) return false;
+    *v = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    return true;
 }
 
 /* The image offset of `n` bytes the program sees at `a`, or -1:
@@ -47,39 +52,62 @@ static int64_t locate(const image_t *im, uint32_t a, uint32_t n) {
     if (at >= 0 || !im->map) return at;
     for (uint32_t row = 0; row < MAP_ROWS_MAX; row++) {
         int64_t r = direct(im, im->map + row * 12u, 12u);
-        if (r < 0) return -1;
-        uint32_t src = rd32(im->img + r), lo = rd32(im->img + r + 4), hi = rd32(im->img + r + 8);
+        uint32_t src, lo, hi;
+        if (r < 0 || !rd32(im, r, &src) || !rd32(im, r + 4, &lo) || !rd32(im, r + 8, &hi)) return -1;
         if (src == 0) return -1;
         if (a >= lo && a < hi && hi - a >= n) return direct(im, src + (a - lo), n);
     }
     return -1;
 }
 
-const char *bininfo_string(const uint8_t *img, uint32_t len, uint32_t addr, uint32_t id) {
-    image_t im = { img, len, addr, 0 };
-    uint32_t search = len < HEADER_SEARCH ? len : HEADER_SEARCH;
+/* The offset of the string with `id`, or -1. */
+static int64_t find(image_t *im, uint32_t id) {
+    uint32_t search = im->len < HEADER_SEARCH ? im->len : HEADER_SEARCH;
+    uint32_t w;
     for (uint32_t h = 0; h + 20u <= search; h += 4) {
-        if (rd32(img + h) != MARKER_START || rd32(img + h + 16) != MARKER_END) continue;
-        uint32_t first = rd32(img + h + 4), last = rd32(img + h + 8);
-        im.map = rd32(img + h + 12);
-        if (last < first || (last - first) / 4u > ENTRIES_MAX) return NULL;
+        if (!rd32(im, h, &w) || w != MARKER_START || !rd32(im, h + 16, &w) || w != MARKER_END) continue;
+        uint32_t first, last;
+        if (!rd32(im, h + 4, &first) || !rd32(im, h + 8, &last) || !rd32(im, h + 12, &im->map)) return -1;
+        if (last < first || (last - first) / 4u > ENTRIES_MAX) return -1;
         for (uint32_t p = first; p < last; p += 4) {
-            int64_t at = locate(&im, p, 4);
-            if (at < 0) return NULL;
-            int64_t e = locate(&im, rd32(img + at), 12);
-            if (e < 0) continue;
-            const uint8_t *ent = img + e;
-            if ((uint32_t)(ent[0] | ent[1] << 8) != TYPE_ID_AND_STRING ||
-                (uint16_t)(ent[2] | ent[3] << 8) != TAG_RP || rd32(ent + 4) != id)
+            uint32_t ptr, type, eid, str;
+            if (!rd32(im, locate(im, p, 4), &ptr)) return -1;
+            int64_t e = locate(im, ptr, 12);
+            if (!rd32(im, e, &type) || type != (TYPE_ID_AND_STRING | (uint32_t)TAG_RP << 16) ||
+                !rd32(im, e + 4, &eid) || eid != id)
                 continue;
-            int64_t s = locate(&im, rd32(ent + 8), 1);
-            if (s < 0) return NULL;
-            /* The string must end inside the image. */
-            for (uint32_t i = 0; i < STRING_MAX && (uint64_t)s + i < len; i++)
-                if (img[s + i] == '\0') return (const char *)img + s;
-            return NULL;
+            return rd32(im, e + 8, &str) ? locate(im, str, 1) : -1;
         }
-        return NULL;
+        return -1;
     }
-    return NULL;
+    return -1;
+}
+
+bool bininfo_read(bininfo_read_fn read, void *ctx, uint32_t len, uint32_t addr, uint32_t id,
+                  char *out, uint32_t size) {
+    image_t im = { read, ctx, len, addr, 0 };
+    int64_t s = find(&im, id);
+    if (s < 0) return false;
+    /* The string must end inside the image; a longer one than `out` is cut. */
+    for (uint32_t i = 0; i < STRING_MAX && (uint64_t)s + i < len; i++) {
+        char c;
+        if (!read(ctx, (uint32_t)s + i, &c, 1)) return false;
+        if (i + 1u < size) out[i] = c;
+        else if (i + 1u == size) out[i] = '\0';
+        if (c == '\0') return true;
+    }
+    return false;
+}
+
+static bool from_memory(void *ctx, uint32_t off, void *buf, uint32_t n) {
+    memcpy(buf, (const uint8_t *)ctx + off, n);
+    return true;
+}
+
+const char *bininfo_string(const uint8_t *img, uint32_t len, uint32_t addr, uint32_t id) {
+    image_t im = { from_memory, (void *)(uintptr_t)img, len, addr, 0 };
+    int64_t s = find(&im, id);
+    if (s < 0) return NULL;
+    uint32_t max = len - (uint32_t)s < STRING_MAX ? len - (uint32_t)s : STRING_MAX;
+    return memchr(img + s, '\0', max) ? (const char *)img + s : NULL;
 }

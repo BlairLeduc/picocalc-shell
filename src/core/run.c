@@ -1,10 +1,11 @@
-/* run.c — programs and `menu` (run.h). */
+/* run.c — programs, `menu` and `uf2info` (run.h). */
 
 #include "run.h"
 
 #include <stdio.h>
 #include <string.h>
 
+#include "bininfo.h"
 #include "files.h"
 #include "flavour.h"
 #include "history.h"
@@ -88,6 +89,16 @@ static bool leave_for(shell_t *sh, const char *name, const char *path, const uf2
     return true;
 }
 
+/* Why uf2_check refused a file, or NULL if it did not. */
+static const char *refused(uf2_result_t r) {
+    switch (r) {
+    case UF2_NOT_UF2:  return "not a UF2 program";
+    case UF2_NOT_HERE: return "not for this device";
+    case UF2_BAD:      return "damaged UF2: blocks missing or out of order";
+    default:           return NULL;
+    }
+}
+
 /* Check, flash if need be, and reboot into the program at `path`, which
  * exists, giving it argv[1..argc-1] if it declared that it takes them.
  * `ram_only` for the menu, which must never be flashed. */
@@ -146,13 +157,9 @@ static int run_path(shell_t *sh, const char *name, const char *path, bool ram_on
         ld->boot(ld->ctx, s_sfn, &info);
         return 0;
     case UF2_NOT_UF2:
-        shell_error(sh, "%s: not a UF2 program\n", name);
-        return 126;
     case UF2_NOT_HERE:
-        shell_error(sh, "%s: not for this device\n", name);
-        return 126;
     case UF2_BAD:
-        shell_error(sh, "%s: damaged UF2: blocks missing or out of order\n", name);
+        shell_error(sh, "%s: %s\n", name, refused(r));
         return 126;
     case UF2_CARD:
         shell_error(sh, "%s: %s\n", name, files_why(info.fr));
@@ -299,3 +306,82 @@ int cmd_menu(shell_t *sh, int argc, char **argv) {
     (void)argv;
     return run_ram(sh, "menu", SHELL_MENU_UF2);
 }
+
+#if !SHELL_DOS
+
+/* ---- uf2info ---------------------------------------------------------- */
+
+static bool image_read(void *ctx, uint32_t off, void *buf, uint32_t n) {
+    uf2_image_t *im = ctx;
+    return uf2_read(im, im->info->lo + off, buf, n);
+}
+
+/* The flash to check against with no loader: 16 MB, erased. */
+static void no_flash(void *ctx, uint32_t addr, void *buf, uint32_t n) {
+    (void)ctx;
+    (void)addr;
+    memset(buf, 0xFF, n);
+}
+
+/* `name`'s file into s_path: as typed, or where its program is found. */
+static bool uf2_path(shell_t *sh, const char *name) {
+    if (flavour_resolve(s_path, sh->cwd, name) && f_stat(s_path, &s_fno) == FR_OK &&
+        !(s_fno.fattrib & AM_DIR))
+        return true;
+    return run_which(sh, name) != NULL;
+}
+
+static int uf2info_one(shell_t *sh, const char *name) {
+    static const uf2_flash_t none = { 0x10000000u, 0x11000000u, no_flash, NULL, NULL, NULL };
+    static const struct { const char *label; uint32_t id; } strings[] = {
+        { "name",    BININFO_ID_PROGRAM_NAME },
+        { "version", BININFO_ID_PROGRAM_VERSION },
+        { "about",   BININFO_ID_DESCRIPTION },
+        { "built",   BININFO_ID_BUILD_DATE },
+    };
+    static uf2_image_t im;
+    static char text[SHELL_PRINTF_MAX / 2u];
+    if (!uf2_path(sh, name)) {
+        shell_error(sh, "uf2info: %s: no such program or file\n", name);
+        return 1;
+    }
+    FRESULT fr = f_open(&s_prog, s_path, FA_READ);
+    if (fr != FR_OK) {
+        shell_error(sh, "uf2info: %s: %s\n", name, files_why(fr));
+        return 1;
+    }
+    const shell_loader_t *ld = sh->loader;
+    uf2_info_t info;
+    uf2_result_t r = uf2_check(&s_prog, ld && ld->flash.read ? &ld->flash : &none, &info, stop, sh);
+    if (r != UF2_FLASH && r != UF2_RAM) {
+        f_close(&s_prog);
+        if (r != UF2_STOPPED)
+            shell_error(sh, "uf2info: %s: %s\n", name, refused(r) ? refused(r) : files_why(info.fr));
+        return 1;
+    }
+    out_printf(&sh->out, "file      %s\n", s_path);
+    im = (uf2_image_t){ .f = &s_prog, .info = &info };
+    for (size_t i = 0; i < sizeof strings / sizeof strings[0]; i++)
+        if (bininfo_read(image_read, &im, info.hi - info.lo, info.lo, strings[i].id, text, sizeof text))
+            out_printf(&sh->out, "%-9s %s\n", strings[i].label, text);
+    f_close(&s_prog);
+    out_printf(&sh->out, "runs from %s\n", r == UF2_RAM ? "RAM" : "flash");
+    out_printf(&sh->out, "size      %lu KB\n", (unsigned long)((info.blocks * UF2_PAGE + 1023u) / 1024u));
+    out_printf(&sh->out, "arguments %s\n", info.args_name[0] ? "yes" : "no");
+    return 0;
+}
+
+int cmd_uf2info(shell_t *sh, int argc, char **argv) {
+    if (argc < 2) {
+        shell_error(sh, "usage: uf2info program...\n");
+        return 1;
+    }
+    int status = 0;
+    for (int i = 1; i < argc && !sh->stop; i++) {
+        if (i > 1) out_puts(&sh->out, "\n");
+        status |= uf2info_one(sh, argv[i]);
+    }
+    return sh->stop ? 1 : status;
+}
+
+#endif /* !SHELL_DOS */

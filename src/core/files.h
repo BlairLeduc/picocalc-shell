@@ -116,8 +116,8 @@ const char *files_copy(shell_t *sh, const char *src, const char *dst, const char
  * or FILES_STOPPED. */
 const char *files_read_out(shell_t *sh, const char *src, const out_t *to);
 
-/* A walk down the tree under a directory, for the DOS flavour's /S,
- * XCOPY and DELTREE: depth first, in the card's order, one directory
+/* A walk down the tree under a directory, for find, du and the DOS
+ * flavour's /S, XCOPY and DELTREE: depth first, in the card's order, one directory
  * open at each level (SHELL_TREE_DEPTH of them). files_walk opens the
  * root: FR_OK, or why not. Each files_walk_next gives one of:
  *   WALK_FILE   a file: *path, and its entry in *fno;
@@ -147,6 +147,7 @@ int cmd_cat(shell_t *sh, int argc, char **argv);
 int cmd_cd(shell_t *sh, int argc, char **argv);
 int cmd_cp(shell_t *sh, int argc, char **argv);
 int cmd_df(shell_t *sh, int argc, char **argv);
+int cmd_du(shell_t *sh, int argc, char **argv);
 int cmd_ls(shell_t *sh, int argc, char **argv);
 int cmd_mkdir(shell_t *sh, int argc, char **argv);
 int cmd_mv(shell_t *sh, int argc, char **argv);
