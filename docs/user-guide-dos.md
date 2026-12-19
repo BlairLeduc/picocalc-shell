@@ -258,6 +258,7 @@ copy is always byte for byte), so `COPY NAME+,,` is the same.
 | `BATTERY` | the battery's charge, and `charging` when the charger is on |
 | `BACKLIGHT [lcd\|kbd] [0-255]` | shows or sets the screen (`lcd`) or keyboard (`kbd`) backlight |
 | `VER` | the shell's version |
+| `UF2INFO program...` | what a program's file says of it (section 5) |
 | `MEM` | the memory in use and free, and the PSRAM: 8 MB on the Pimoroni Pico Plus 2 W, 0 on a board without it |
 | `INFO` | the shell's version, its build (Pico 2 or Pico 2 W), the chip, memory and PSRAM (0 MB on a board without it), UF2 Loader, the clock, the keyboard's firmware, the card and the battery |
 | `DATE [/T \| date]` | shows the date and asks for a new one; Enter keeps it. `DATE 10-22-26` sets it, `DATE /T` only shows it |
@@ -482,6 +483,27 @@ PICO-ATOM: takes no arguments
 
 The arguments last for that one start. Switching off and on starts the
 program with none, and so does starting it from the loader's menu.
+
+### What a program is
+
+`UF2INFO` shows what a program's file says of it, without running it or
+writing flash. Give it a name, as to run it, or a path:
+
+```
+C:\>UF2INFO PICO-ORIC
+file      C:\PICO2-APPS\PICO-ORIC.uf2
+name      pico-oric
+built     Oct 28 2026
+runs from flash
+size      178 KB
+arguments no
+```
+
+`version` and `about` are shown too if the program gives them; a program
+need not give any of `name`, `version`, `about` and `built`. `arguments` says
+whether it takes them. The size is what it takes in flash or RAM: its file is
+about twice that. It takes no wildcards, but `FOR` does:
+`FOR %X IN (*.UF2) DO UF2INFO %X`.
 
 ### Limits
 

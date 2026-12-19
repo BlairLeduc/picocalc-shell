@@ -216,7 +216,7 @@ bool files_redirect(shell_t *sh, const char *arg, bool append) {
     return true;
 }
 
-#if !SHELL_DOS   /* 2>, tee and find are the UNIX flavour's */
+#if !SHELL_DOS   /* 2>, tee, find and du are the UNIX flavour's */
 bool files_redirect_err(shell_t *sh, const char *arg, bool append) {
     static files_safe_t errs[SHELL_DEPTH];
     files_safe_t *w = &errs[sh->depth];
@@ -1034,7 +1034,7 @@ static int remove_tree(shell_t *sh, const char *path) {
     return status;
 }
 
-/* ---- a walk down a tree, for the DOS flavour ------------------------- */
+/* ---- a walk down a tree, for find, du and the DOS flavour ------------------------- */
 
 /* It uses cp -r's and rm -r's stack, and an entry of its own, since the
  * caller may stat or copy between steps. */
@@ -1286,6 +1286,88 @@ int cmd_df(shell_t *sh, int argc, char **argv) {
     out_printf(&sh->out, "%-5s %6s %5s %5s %3u%%\n", type, a, b, c, pct);
     return 0;
 }
+
+#if !SHELL_DOS
+
+/* ---- du --------------------------------------------------------------- */
+
+enum { DU_S = 1u << 0, DU_A = 1u << 1, DU_H = 1u << 2 };
+
+/* What a file takes on the card: whole clusters. */
+static uint64_t clusters(const FILINFO *fno) {
+    uint64_t cl = (uint64_t)s_fs.csize * FF_MAX_SS;
+    return ((uint64_t)fno->fsize + cl - 1u) / cl * cl;
+}
+
+static void du_show(shell_t *sh, uint64_t bytes, unsigned flags, const char *root, size_t rootlen,
+                    const char *path) {
+    if (flags & DU_H) {
+        char size[16];
+        human(size, sizeof size, bytes);
+        out_printf(&sh->out, "%5s ", size);
+    } else {
+        out_printf(&sh->out, "%7lu ", (unsigned long)((bytes + 1023u) / 1024u));
+    }
+    find_show(sh, root, rootlen, path, "", false, NULL, 0);
+}
+
+static int du_one(shell_t *sh, const char *root, unsigned flags) {
+    static uint64_t total[SHELL_TREE_DEPTH];   /* of each directory open */
+    static char top[SHELL_PATH_MAX + 1];
+    if (!resolve(sh, "du", root, top)) return 1;
+    bool at_root = strcmp(top, "/") == 0;
+    size_t rootlen = at_root ? 0 : strlen(top);
+    FRESULT r = files_stat(top, &s_fno);
+    if (r == FR_OK && !(s_fno.fattrib & AM_DIR)) {
+        du_show(sh, clusters(&s_fno), flags, root, rootlen, top);
+        return 0;
+    }
+    if (r == FR_OK) r = files_walk(top);
+    if (r != FR_OK) {
+        shell_error(sh, "du: %s: %s\n", root, files_why(r));
+        return 1;
+    }
+    unsigned depth = 1;
+    total[0] = 0;
+    int status = 0;
+    const char *path;
+    const FILINFO *fno;
+    walk_t ev;
+    while (!shell_interrupted(sh) && (ev = files_walk_next(&path, &fno, &r)) != WALK_DONE) {
+        if (r != FR_OK) {
+            shell_error(sh, "du: %s: %s\n", path, r == FILES_TOO_DEEP ? "too many levels" : files_why(r));
+            status = 1;
+        }
+        if (ev == WALK_FILE) {
+            uint64_t size = clusters(fno);
+            total[depth - 1u] += size;
+            if (r == FR_OK && (flags & DU_A)) du_show(sh, size, flags, root, rootlen, path);
+        } else if (ev == WALK_DIR) {
+            if (r == FR_OK) total[depth++] = 0;
+        } else {
+            uint64_t size = total[--depth];
+            if (depth > 0) total[depth - 1u] += size;
+            if (depth == 0 || !(flags & DU_S))
+                du_show(sh, size, flags, root, rootlen, strcmp(path, "/") == 0 ? "" : path);
+        }
+    }
+    files_walk_end();
+    return sh->stop ? 1 : status;
+}
+
+int cmd_du(shell_t *sh, int argc, char **argv) {
+    static const char use[] = "du [-s | -a] [-h] [path...]";
+    unsigned flags;
+    int first = files_options(sh, argc, argv, "sah", &flags, use);
+    if (first < 0) return 1;
+    if ((flags & DU_S) && (flags & DU_A)) return usage(sh, use);
+    if (first == argc) return du_one(sh, ".", flags);
+    int status = 0;
+    for (int i = first; i < argc && !sh->stop; i++) status |= du_one(sh, argv[i], flags);
+    return status;
+}
+
+#endif /* !SHELL_DOS */
 
 FRESULT files_card(char *buf, size_t size) {
     const char *type;

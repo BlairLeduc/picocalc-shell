@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "files.h"
 #include "flavour.h"
@@ -554,6 +555,21 @@ static int test_shell(void) {
     CHECK(run("PICO2-APPS/OLD") == 127 && boots == 0, "a/b: '%s'", con);
     CHECK(run("CALL /PICO2-APPS/OLD") == 127 && boots == 0 &&
               strcmp(con, "Bad command or file name\n") == 0, "CALL /path: '%s'", con);
+    /* UF2INFO, the DOS flavour's way: a name on PATH, a path and the current
+     * directory, shown as C:\, and DOS's words for what it cannot read. */
+    static const char said[] = "file      C:\\PICO2-APPS\\DECL.UF2\nruns from flash\n"
+                               "size      4 KB\narguments yes\n";
+    CHECK(run("UF2INFO \\PICO2-APPS\\DECL.UF2") == 0 && boots == 0 && strcasecmp(con, said) == 0, "'%s'", con);
+    CHECK(run("UF2INFO DECL") == 0 && strcasecmp(con, said) == 0, "by name: '%s'", con);
+    CHECK(run("uf2info c:\\pico2-apps\\decl") == 0 && strcasecmp(con, said) == 0, "C:, no extension: '%s'", con);
+    CHECK(run("CD \\PICO2-APPS") == 0 && run("UF2INFO DECL.UF2 OLD") == 0 && strstr(con, "arguments no\n"),
+          "two: '%s'", con);
+    CHECK(run(CD_TAPES) == 0, "cd: '%s'", con);
+    CHECK(run("UF2INFO NOSUCH") == 1 && strcmp(con, "File not found - NOSUCH\n") == 0, "'%s'", con);
+    CHECK(run("UF2INFO GO.BAT") == 1 && strcmp(con, "GO.BAT: not a UF2 program\n") == 0, "'%s'", con);
+    CHECK(run("UF2INFO /X") == 1 && strcmp(con, "Invalid switch - /X\n") == 0, "'%s'", con);
+    CHECK(run("UF2INFO") == 1 && strcmp(con, "Required parameter missing\n") == 0, "'%s'", con);
+    CHECK(run("FOR %X IN (\\PICO2-APPS\\*.UF2) DO UF2INFO %X") == 0 && strstr(con, "runs from RAM"), "'%s'", con);
 #else
     /* After variables, quotes and globs. */
     CHECK(run("T=who.tap") == 0 && run("decl -t $T 'two words' *.tap") == 0 && boots == 1,

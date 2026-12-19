@@ -53,6 +53,9 @@ int flavour_run_line(shell_t *sh, const char *line);
  * False if it cannot be: too long, or in the DOS flavour, another drive. */
 bool flavour_resolve(char out[SHELL_PATH_MAX + 1], const char *cwd, const char *arg);
 
+/* An absolute path as the flavour shows it: as it is, or `C:\HOME\X`. */
+void flavour_show(char *out, size_t size, const char *path);
+
 /* Whether a command name is a path rather than a name to look up. */
 bool flavour_is_path(const char *name);
 
