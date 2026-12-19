@@ -59,9 +59,17 @@ reported that all of it passed; no figures were noted:
 - `du -h /os9`, `du -s /`, and Ctrl-C stopping `du -a /`;
 - `hexdump -n 64 /etc/profile`.
 
-**Not checked:** the DOS flavour from the card, so a program run from it with
-the changed `uf2.c`, and `UF2INFO` on the PicoCalc's own keyboard; the W builds
-from the card.
+The same day and board, the DOS release build of `main` (`v1.3.1-2-g98bd474`),
+also from the card and the PicoCalc's own keyboard, all of this list reported as
+passed:
+
+- `INFO` giving that version, with the loader as `2.5-shell`;
+- `ORIC`, which runs from flash, and `ROGUE`, which runs from RAM, each
+  started and left for the shell;
+- `UF2INFO` on both by name and on `C:\BIN\COCO3.UF2` by path, on a name not
+  there, and `HELP UF2INFO`.
+
+**Not checked:** the W builds from the card.
 
 ## After M13 — NTP asks again when a join fails (2026-12-18, branch `ntp-join-retry`)
 
