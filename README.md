@@ -54,18 +54,21 @@ flash.
 
 1. Get the flavour you want to use from the
    [releases](https://github.com/BlairLeduc/picocalc-shell/releases):
-   `shell-unix.uf2` or `shell-dos.uf2`. Or build it (below).
+   `shell-unix.uf2` or `shell-dos.uf2`, or for a board with Wi-Fi (Pico 2 W,
+   Plus 2 W) `shell-unix-w.uf2` or `shell-dos-w.uf2`. Or build it (below).
 2. On the SD card, rename the loader's `/BOOT2350.UF2` to `/BOOT2350.ORG`.
-   You can return to the shell's `menu` command (`EXIT` in the DOS flavour)
-at any time.
+   The shell's `menu` command (`EXIT` in the DOS flavour) runs it at any
+   time.
 3. Copy the shell to the root of the card, renamed `/BOOT2350.UF2`.
 4. Put your programs in `/pico2-apps/`, exactly where the loader expects them.
    In the DOS flavour they can also live with their files, in any directory:
-   the shell looks in the current directory and along `PATH`.
+   the shell looks in the current directory and along `PATH`. With a W build,
+   put `ntp.uf2` there too, and write its settings in `/ntp/ntp.cfg` (see the
+   guides).
 5. Hold Up or F1 at power-on to start the shell.
 
 To change flavour, copy the other one over `/BOOT2350.UF2`, renamed in
-the same way. To return to using the loader's men ,
+the same way. To return to using the loader's menu,
 rename `/BOOT2350.ORG` to `/BOOT2350.UF2`.
 
 ### The shell at power-on (optional)
@@ -109,11 +112,12 @@ programs. Installing pelrun's stock loader again undoes it.
 |---|---|
 |/BOOT2350.UF2 |        The shell|
 |/BOOT2350.ORG |        The loader's original menu, run with `menu` (DOS: EXIT)|
-|/pico2-apps/|*.uf2     Programs, run by name|
+|/pico2-apps/|        Programs (`*.uf2`), run by name|
+|/ntp/ntp.cfg|        `ntp`'s settings, for the W build|
 |/etc/profile |         Runs at startup for the UNIX flavour|
 |/AUTOEXEC.BAT |        Runs at startup for the DOS flavour|
-|/home/ |               Your home directory|
-|/.shell/ |             The shell's history, large pipes and a program's arguments|
+|/home/ |               Your home directory, where the UNIX flavour starts|
+|/.shell/ |             The shell's history, the directory to come back to, large pipes and a program's arguments|
 
 
 ### Programs that keep data in flash
@@ -124,22 +128,26 @@ the shell must keep its data on the SD Card.
 
 ## The UNIX flavour
 
-**Commands:** `backlight battery bootsel cat cd clear cp df echo export
-grep head history info ls man menu mkdir more mv phosphor poweroff
-pwd reboot rm rmdir set sh tail touch unset usbdisk vi view wc`.
-All commands are built in. Use `man` to lists the available command and
-`man name` gives a short explaination.
+**Commands:** `backlight battery bootsel break cat cd clear cp date df
+du echo exit export false find grep head hexdump history info less ls
+man menu mkdir more mv phosphor poweroff pwd reboot rm rmdir select set
+sh sort tail tee [ test touch true uf2info uniq unset usbdisk vi view wc
+which`, and `ntp` in the W build.
+All commands are built in. `man` lists them, and `man name` gives a short
+explanation.
 
-**The command line:** 
+**The command line:**
+
 - quoting with `'…'`, `"…"` and `\`
-- globs `*`, `?`and `[…]`
+- globs `*`, `?` and `[…]`
 - variables (`$NAME`, `$?`, `NAME=value`)
-- redirection with `>`, `>>` and `<`
+- redirection with `>`, `>>` and `<`, and of error messages with `2>`,
+  `2>>` and `2>&1`
 - pipes, `|`
 - (conditional) concatenation `;`, `&&` and `||`
 - Up and Down recall the history
 - Tab completes commands and paths
-- `sh file` runs a script
+- `sh file` or `./backup.sh` runs a script
 - `/etc/profile` runs at startup.
 
 **vi** edits files of up to 64 KB, keeping their line endings (LF or
@@ -150,18 +158,18 @@ discarding changes.
 
 ## The DOS flavour
 
-**Commands:** `ATTRIB BACKLIGHT BATTERY BOOTSEL CALL CD CLS COPY DEL
-DELTREE DIR ECHO EDIT EXIT FIND FOR GOTO HELP IF INFO MD MEM MORE MOVE
-PATH PAUSE PHOSPHOR POWEROFF PROMPT RD REBOOT REM REN SET SHIFT TYPE
-USBDISK VER VOL XCOPY`, with `CHDIR`, `ERASE`, `MKDIR`, `RENAME` and
-`RMDIR` as DOS had them. Use `HELP` to list availble commands and `HELP name`
-for more detail.
+**Commands:** `ATTRIB BACKLIGHT BATTERY BOOTSEL CALL CD CHOICE CLS COPY
+DATE DEL DELTREE DIR ECHO EDIT EXIT FIND FOR GOTO HELP IF INFO MD MEM
+MORE MOVE PATH PAUSE PHOSPHOR POWEROFF PROMPT RD REBOOT REM REN SET
+SHIFT TIME TYPE UF2INFO USBDISK VER VOL XCOPY`, with `CHDIR`, `ERASE`,
+`MKDIR`, `RENAME` and `RMDIR` as DOS had them, and `NTP` in the W build.
+`HELP` lists them, and `HELP name` gives more detail.
 
 **The command line:**
 
 - the card is `C:`
 - paths use `\`
-- the prompt is `PROMPT`'s, `C:\HOME>` by default
+- the prompt is `PROMPT`'s, the directory and `>` by default (`C:\>`)
 - wildcards follow DOS's rules (`*.*`, `*.TXT`)
 - variables are `%NAME%`
 - redirection with `>`, `>>`, `<`, `> NUL` and `|`
@@ -181,10 +189,15 @@ of up to 64 KB, keeping their line endings.
 
 **Files:** names are case-insensitive but keep their case, as FAT has them.
 Names starting with `.`, and names FAT marks hidden or system, are left
-out of listings unless asked for (`ls -a`, `DIR /A`). The PicoCalc has no
-clock, so files get a fixed timestamp. Every write goes to `name.new`
-first and is renamed into place, so a failed write leaves the old file as
-it was.
+out of listings unless asked for (`ls -a`, `DIR /A`). Every write goes to
+`name.new` first and is renamed into place, so a failed write leaves the
+old file as it was.
+
+**Date and time:** `date` (`DATE` and `TIME` in the DOS flavour) shows and
+sets the clock, and files get the time they were written. The clock keeps
+going while a program runs, but switching off loses it unless a DS3231
+clock chip is fitted. On a board with Wi-Fi, the W build's `ntp` sets it
+from the network. Until it is set, files get a fixed date.
 
 **`usbdisk`** exposes the SD card to a computer over USB. You can
 eject it on the computer, or press Esc, to come back to the shell.
@@ -194,7 +207,8 @@ white, green or amber), `info`, `poweroff`, `reboot` and `bootsel`.
 
 **Programs with a file:** `pico-oric -t game.tap` (`PICO-ORIC /T GAME.TAP` in the
 DOS flavour) gives a program a file from your directory, if the program says it
-takes arguments. Any other program refuses them.
+takes arguments. Any other program refuses them. `uf2info` shows whether a program
+does, with its name, its build date and whether it runs from flash or RAM.
 
 ## Adding an exit command to a program
 
@@ -265,11 +279,13 @@ and the Arm toolchain; `tools/build.sh` uses the newest it finds under
 ```sh
 tools/build.sh -DPICO_SHELL_UART=OFF build/pico-release                               # UNIX flavour, release
 tools/build.sh -DPICO_SHELL_UART=OFF -DPICO_SHELL_FLAVOUR=dos build/pico-dos-release  # DOS flavour, release
+tools/build.sh -DPICO_SHELL_UART=OFF -DPICO_BOARD=pico2_w build/pico-w-release        # UNIX flavour, W build, with ntp.uf2
 tools/build.sh                                                                        # development: UART0 log, mirror and typed keys
 ```
 
-The output is `build/<variant>/BOOT2350.uf2`. A release offers the two
-release builds as `shell-unix.uf2` and `shell-dos.uf2`.
+The output is `build/<variant>/BOOT2350.uf2`. A release offers the release
+builds as `shell-unix.uf2` and `shell-dos.uf2`, the W builds as
+`shell-unix-w.uf2` and `shell-dos-w.uf2`, and `ntp.uf2`.
 
 The shell's core is portable C, and builds and runs on a computer over a
 FAT image file. This is how it is tested:
