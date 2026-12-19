@@ -47,8 +47,21 @@ The same day and board, the DOS W release build, also from SRAM: `UF2INFO` by a
 path and by a name on `PATH`, a name not there, a file that is not a UF2, and
 `HELP UF2INFO`.
 
-**Not checked:** either flavour from the card through stage3, so a program run
-with the changed `uf2.c`; the PicoCalc's own keyboard.
+**Checked by the owner,** 2026-12-19, on a Pico Plus 2 (no radio, 16 MB), the
+UNIX release build of `main` after the merge (`v1.3.1-1-gc689d6f`), from the
+card and on the PicoCalc's own keyboard. The owner was given this list and
+reported that all of it passed; no figures were noted:
+
+- `info` giving that version, with the loader as `2.5-shell`;
+- `oric`, which runs from flash, and a program that runs from RAM, each
+  started with the changed `uf2.c` and left for the shell;
+- `uf2info` on `oric` and `coco3`;
+- `du -h /os9`, `du -s /`, and Ctrl-C stopping `du -a /`;
+- `hexdump -n 64 /etc/profile`.
+
+**Not checked:** the DOS flavour from the card, so a program run from it with
+the changed `uf2.c`, and `UF2INFO` on the PicoCalc's own keyboard; the W builds
+from the card.
 
 ## After M13 — NTP asks again when a join fails (2026-12-18, branch `ntp-join-retry`)
 
