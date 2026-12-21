@@ -219,6 +219,16 @@ reads the chip's id. It reported 8 MB on the Plus 2 W (the shell's
 development builds, both flavours, from SRAM over SWD, 2026-10-22). This
 reads the id only; it is not the round-trip check above.
 
+**Leave GPIO 47 on chip select 1 afterwards.** The QMI holds CS1 high when
+idle. Put back to its old function, the pin falls to its pad's pull-down,
+the PSRAM stays selected, and it drives the data lines it shares with the
+flash: every flash read after that is wrong. On a Plus 2 W (RP2350B A4)
+with shell v1.4, the bootrom then reported partition 0 as "failed to
+validate" (-16), a reload found no table at all, programs could not run
+("no UF2 Loader partition table"), and `bootsel` hung without a drive.
+Leaving the pin on CS1, the only change between a failing build and a
+working one, cured all of it (the owner, 2026-12-21, issue #32).
+
 ### 2.5 The status LED
 
 Not on the PicoCalc's front panel — it is the small LED on the processor board,

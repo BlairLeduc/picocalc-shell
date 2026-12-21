@@ -41,19 +41,24 @@ bool board_init_clocks(void) {
 }
 
 /* The Plus 2 W's PSRAM is on QMI chip select 1, GPIO 47, which only the
- * RP2350B has (hardware-notes.md §2.4). Read its id and put the pin back:
- * the shell only reports the size, and a program sets PSRAM up itself. */
+ * RP2350B has (hardware-notes.md §2.4). Read its id; the shell only
+ * reports the size, and a program sets PSRAM up itself.
+ *
+ * The pin stays on chip select 1, which the QMI holds high when idle.
+ * Given back to its old function, it was left to its pad's pull-down: the
+ * PSRAM stayed selected and drove the data lines it shares with the
+ * flash, so every later flash read was wrong. The bootrom then refused
+ * the partition table ("no UF2 Loader partition table"), and `bootsel`
+ * never reached the drive (hardware-notes.md §2.4). */
 #define BOARD_PSRAM_CS 47u
 
 static uint32_t psram_size(void) {
     if (sysinfo_hw->package_sel & SYSINFO_PACKAGE_SEL_BITS) return 0;
-    gpio_function_t was = gpio_get_function(BOARD_PSRAM_CS);
     /* Else the bootrom drives its default CS1 pin, GPIO 0, as well. */
     uint cs_was = flash_devinfo_get_cs_gpio(1);
     flash_devinfo_set_cs_gpio(1, BOARD_PSRAM_CS);
     gpio_set_function(BOARD_PSRAM_CS, GPIO_FUNC_XIP_CS1);
     size_t size = psram_detect_size();
-    gpio_set_function(BOARD_PSRAM_CS, was);
     flash_devinfo_set_cs_gpio(1, cs_was);
     return (uint32_t)size;
 }
