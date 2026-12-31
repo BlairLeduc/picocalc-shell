@@ -55,23 +55,49 @@ static char s_version[16];
 static char s_ram_path[SHELL_PATH_MAX + 1];
 static char s_problem[64];
 
-/* The app partition, partition 0. The table is loaded afresh: after a
- * RAM or watchdog boot, as over SWD, the bootrom has none loaded (the
- * loader's menu, always started by stage3 from flash, does not need to). */
-static bool partition(uint32_t *offset, uint32_t *size) {
-    if (rom_load_partition_table(s_workarea, sizeof s_workarea, true) != BOOTROM_OK) return false;
+/* The app partition, partition 0, from the bootrom's table, scanned for in
+ * flash again if `reload`. Gives the bootrom's result: PARTITION_READ if it
+ * was read, an error if negative, and fewer words if the table is empty,
+ * which is what a scan that finds none leaves, without an error. */
+#define PARTITION_READ 3
+static int partition(bool reload, uint32_t *offset, uint32_t *size) {
+    int r = rom_load_partition_table(s_workarea, sizeof s_workarea, reload);
+    if (r != BOOTROM_OK) return r;
     uint32_t info[3];
     uint32_t want = PT_INFO_PARTITION_LOCATION_AND_FLAGS | PT_INFO_SINGLE_PARTITION;
-    if (rom_get_partition_table_info(info, 3, want | (0u << 24)) < 3) return false;
-    if ((info[0] & PT_INFO_PARTITION_LOCATION_AND_FLAGS) == 0) return false;
+    r = rom_get_partition_table_info(info, 3, want | (0u << 24));
+    if (r < PARTITION_READ) return r;
+    if ((info[0] & PT_INFO_PARTITION_LOCATION_AND_FLAGS) == 0) return 0;
     uint32_t first = (info[1] & PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_BITS) >>
                      PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_LSB;
     uint32_t last = (info[1] & PICOBIN_PARTITION_LOCATION_LAST_SECTOR_BITS) >>
                     PICOBIN_PARTITION_LOCATION_LAST_SECTOR_LSB;
-    if (last < first || (last + 1u) * FLASH_SECTOR_SIZE > (16u << 20)) return false;
+    if (last < first || (last + 1u) * FLASH_SECTOR_SIZE > (16u << 20)) return 0;
     *offset = first * FLASH_SECTOR_SIZE;
     *size = (last + 1u) * FLASH_SECTOR_SIZE - *offset;
-    return true;
+    return PARTITION_READ;
+}
+
+/* Set flash up for XIP, in the bootrom's plain mode. */
+static void flash_setup(void) {
+    rom_connect_internal_flash();
+    rom_flash_exit_xip();
+    rom_flash_flush_cache();
+    rom_flash_enter_cmd_xip();
+}
+
+/* The table the bootrom already has, as stage3 reads it; then a fresh scan
+ * for it, since after a RAM or watchdog boot, as over SWD, it may have none;
+ * then a scan with flash set up anew, without which a scan finds nothing
+ * (HW §2.7). An RP2350 A4 failed the second, then the only one (#32). */
+static bool find_partition(loader_status_t *st) {
+    for (int i = 0; i < LOADER_TABLE_TRIES; i++) {
+        if (i == 2) flash_setup();
+        st->table[i] = partition(i > 0, &st->part_offset, &st->part_size);
+        st->tries = i + 1;
+        if (st->table[i] == PARTITION_READ) return true;
+    }
+    return false;
 }
 
 /* Map flash from `offset` at XIP_BASE, `size` bytes of it (bl_remap_flash). */
@@ -172,16 +198,10 @@ void loader_init(shell_loader_t *ld, loader_status_t *st) {
 
     /* After a flash boot, as of stage3, the bootrom has set up flash for
      * XIP. Started any other way, as over SWD, nothing has: set it up
-     * here, in the bootrom's plain mode, so the partition and stage3's
-     * version can still be reported; programs are refused below. */
-    if (!st->flash_end) {
-        rom_connect_internal_flash();
-        rom_flash_exit_xip();
-        rom_flash_flush_cache();
-        rom_flash_enter_cmd_xip();
-    }
-    if (!partition(&st->part_offset, &st->part_size)) {
-        st->part_offset = st->part_size = 0;
+     * here, so the partition and stage3's version can still be reported;
+     * programs are refused below. */
+    if (!st->flash_end) flash_setup();
+    if (!find_partition(st)) {
         ld->problem = "no UF2 Loader partition table";
         return;
     }

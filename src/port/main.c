@@ -199,6 +199,12 @@ static void info(void *ctx, const out_t *o) {
                    (unsigned long)(g_loader_st.part_size >> 10));
     } else
         out_puts(o, "loader    none in flash\n");
+    /* Only when the first try failed: what the bootrom gave each (#32). */
+    if (g_loader_st.tries > 1) {
+        out_puts(o, "table    ");
+        for (int i = 0; i < g_loader_st.tries; i++) out_printf(o, " %d", g_loader_st.table[i]);
+        out_puts(o, "\n");
+    }
     out_printf(o, "programs  %s\n", g_loader.problem ? g_loader.problem : "can be run");
     out_printf(o, "clock     %s\n", aon_source_name(aon_source()));
     if (g_sb == SB_OK) out_printf(o, "keyboard  firmware 0x%02x\n", g_sb_ver[1]);

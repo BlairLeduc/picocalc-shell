@@ -16,6 +16,35 @@ Each entry gives:
 - a **not checked** list, carried forward until something checks each item
   or a decision drops it.
 
+## After M13 — the partition table in three tries (2026-12-31, branch `fix-32-partition-table`)
+
+For issue #32: on a Plus 2 W with an RP2350B **A4**, the shell found no UF2
+Loader partition table, though picotool read it. The cause is not known. The
+shell always made the bootrom scan flash again; it now takes the table the
+bootrom has first (`src/port/loader.c`).
+
+**Checked on the host:** 31 of 31 under CTest; none covers `loader.c`.
+
+**Checked on the board:** Claude, on the Plus 2 W (`7458DC82A89AAC12`,
+RP2350B rev 2, so **A2**), the UNIX W release build. The flash was found with
+`pico-coco3` at offset 0; its first 1 MB was saved
+(`out/issue-32/flash-first-1m.bin`) and the 16 MB `2.5-shell` loader written
+over SWD.
+
+- Before the loader was written, `info` said `none in flash` and
+  `table     1 1 1`, which was right.
+- From the card, started by stage3: the table read at the first try,
+  programs can be run; `args-test` (flash) and `args-ram` (RAM), with
+  arguments, each ran and came back.
+- From SRAM over SWD: read at the first try too. A throwaway build that made
+  only the third try also read it.
+- `bootsel` brought the `RP2350` drive to a Mac in about 2 s, as did a RAM
+  program that only waits and calls `reset_usb_boot`.
+
+**Not checked:** an A4, so neither the fix nor #32's other fault (no drive after
+`bootsel`, or Down at power-on); Down at power-on on this board; the third
+try after stage3 has started the shell; the DOS build, which was only compiled.
+
 ## After M13 — `du`, `hexdump` and `uf2info` (2026-12-18, branch `unix-du-hexdump-uf2info`)
 
 Three commands from design.md §4.5's *later, if wanted*, in the UNIX flavour,

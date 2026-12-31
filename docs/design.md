@@ -251,6 +251,10 @@ and non-contiguous UF2s, comes with it.
   scratch-command protocol (2.2 had none). Under anything else, or with no
   partition table, or when stage3 did not start the shell (as over SWD),
   a program is refused before flash is touched, with the reason.
+  The partition table is tried for three ways: the one the bootrom has, a
+  fresh scan, and a scan with flash set up anew (HW §2.7). If the first
+  fails, `info` adds a `table` line with the bootrom's result for each: 3 is
+  read, a negative number its error, anything else no usable table (#32).
 - **Ctrl-C** stops the check; nothing stops a write once begun.
 
 ### 3.4 Coming back to the shell

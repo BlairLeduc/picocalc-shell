@@ -11,11 +11,15 @@
 
 #include "run.h"
 
+#define LOADER_TABLE_TRIES 3
+
 typedef struct {
     const char *version;      /* stage3's, or NULL if it has none we can read */
     uint32_t    part_offset;  /* the app partition in flash, 0 if none */
     uint32_t    part_size;
     uint32_t    flash_end;    /* as stage3 left it, 0 if it did not */
+    int         tries;        /* at reading the partition table */
+    int         table[LOADER_TABLE_TRIES];   /* what the bootrom gave each */
 } loader_status_t;
 
 /* Find the loader, and map the app partition at 0x10000000 if there is
