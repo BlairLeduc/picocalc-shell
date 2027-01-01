@@ -16,6 +16,39 @@ Each entry gives:
 - a **not checked** list, carried forward until something checks each item
   or a decision drops it.
 
+## After M13 — the PSRAM's chip select (2026-12-31, PR #33)
+
+Issue #32: on a Plus 2 W with an RP2350B A4, the shell found no UF2 Loader
+partition table and `bootsel` brought no drive. ctorkildson-netizen found the
+cause, GPIO 47 given back after the PSRAM's id is read, and fixed it in
+`src/port/board.c` (HW §2.4).
+
+**Checked by the reporter,** on that board (A4), from the card, the UNIX W
+release build: programs can be run, one ran, and `bootsel` reached the drive.
+
+**Checked on the board:** Claude, on the Plus 2 W (`7458DC82A89AAC12`,
+RP2350B rev 2, so A2), which never had the fault; the W release builds of
+both flavours (`v1.4-1-g40411a9`). `pico-coco3` was found at offset 0; the
+flash's first 1 MB was saved (`out/issue-32/flash-first-1m.bin`) and the
+16 MB `2.5-shell` loader written over SWD. With no USB cable to copy to the
+card, stage3 started the card's shell and the build under test was then
+started in SRAM over SWD with stage3's flash end kept. In each flavour:
+
+- `info`: loader `2.5-shell`, 16372 KB, programs can be run;
+- `args-test` (flash) and `args-ram` (RAM), with arguments, ran and came
+  back, to the card's own shell;
+- `bootsel` reached the bootrom, by its PC.
+
+The same day, board and way, the release builds without NTP, both flavours
+(`v1.4-2-g8bbd448`, the fix merged): all of the above again, with the same
+results.
+
+**Checked on the host:** 31 of 31 under CTest; none covers `board.c`.
+
+**Not checked:** the fix loaded by stage3 from the card on an A2; the drive
+after `bootsel` with the fix on an A2; whether Down at power-on brings the
+drive on the A4, which the issue reported and this does not explain.
+
 ## After M13 — `du`, `hexdump` and `uf2info` (2026-12-18, branch `unix-du-hexdump-uf2info`)
 
 Three commands from design.md §4.5's *later, if wanted*, in the UNIX flavour,
