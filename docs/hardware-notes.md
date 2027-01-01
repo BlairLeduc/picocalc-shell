@@ -227,7 +227,14 @@ with shell v1.4, the bootrom then reported partition 0 as "failed to
 validate" (-16), a reload found no table at all, programs could not run
 ("no UF2 Loader partition table"), and `bootsel` hung without a drive.
 Leaving the pin on CS1, the only change between a failing build and a
-working one, cured all of it (the owner, 2026-12-21, issue #32).
+working one, cured all of it (found and fixed by ctorkildson-netizen on
+their board, 2026-12-21, issue #32 and PR #33).
+
+A Plus 2 W with an RP2350B A2 never showed the fault: with the pin given
+back (function none, pull-down on, pull-up off) it still read **high**
+(2026-12-31, over SWD). Erratum E9 (§2.2) would explain that, a pulled-down
+input latching high on the A2, as would a pull-up on the board; neither was
+measured. So a board that works does not show that the pin is safe.
 
 ### 2.5 The status LED
 
