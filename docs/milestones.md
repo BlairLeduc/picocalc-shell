@@ -39,6 +39,10 @@ started in SRAM over SWD with stage3's flash end kept. In each flavour:
   back, to the card's own shell;
 - `bootsel` reached the bootrom, by its PC.
 
+The same day, board and way, the release builds without NTP, both flavours
+(`v1.4-2-g8bbd448`, the fix merged): all of the above again, with the same
+results.
+
 **Checked on the host:** 31 of 31 under CTest; none covers `board.c`.
 
 **Not checked:** the fix loaded by stage3 from the card on an A2; the drive
